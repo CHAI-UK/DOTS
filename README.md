@@ -56,7 +56,7 @@ nb_vars = 3
 nb_nodes = data_lagged.shape[1]
 nb_lags = nb_nodes // nb_vars
 
-model = DOTS(nb_nodes)
+model = DOTS(nb_nodes, random_state=0)  # random_state: optional, for reproducible runs
 adj = model.fit(data_lagged.to_numpy(), nb_timesteps=nb_lags, nb_variables=nb_vars)
 
 adj_df = pd.DataFrame(adj, columns=data_lagged.columns, index=data_lagged.columns)
