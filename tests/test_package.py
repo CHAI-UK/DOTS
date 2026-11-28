@@ -46,6 +46,26 @@ def test_cam_pruning_runs_from_any_cwd(tmp_path, monkeypatch):
     assert adj[0, 1] == 1
 
 
+@needs_r
+def test_pruning_cutoff_controls_kept_edges(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    rng = np.random.default_rng(0)
+    x0 = rng.normal(size=300)
+    x1 = np.sin(x0) + 0.1 * rng.normal(size=300)
+    x2 = rng.normal(size=300)  # independent of x0 and x1
+    X = np.stack([x0, x1, x2], axis=1)
+    candidates = full_DAG([0, 1, 2])
+    strict = cam_pruning(candidates, X, 0.001)
+    keep_all = cam_pruning(candidates, X, 1.0)
+    assert strict[0, 1] == 1 and strict[0, 2] == 0    # spurious parent of x2 removed
+    assert np.array_equal(keep_all, candidates)       # p < 1 for every candidate parent
+
+
+def test_pruning_cutoff_is_passed_to_pruning():
+    assert DOTS().cutoff == 0.001                     # default unchanged
+    assert DOTS(pruning_cutoff=0.05).cutoff == 0.05
+
+
 # ---------------------------------------------------------------- lagging
 
 @pytest.mark.skipif(not (DATA_DIR / "samples.csv").exists(), reason="repository data not available")
@@ -88,6 +108,8 @@ def test_make_lagged_rejects_bad_input(data, match):
     (dict(voting_threshold=1.0), "voting_threshold"),
     (dict(n_orderings=0), "n_orderings"),
     (dict(n_orderings=200), "n_orderings"),
+    (dict(pruning_cutoff=0.0), "pruning_cutoff"),
+    (dict(pruning_cutoff=1.5), "pruning_cutoff"),
 ])
 def test_dots_rejects_bad_parameters(kwargs, match):
     with pytest.raises(ValueError, match=match):

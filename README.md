@@ -69,6 +69,7 @@ is an effect of `X1` on `X2` one time step later. NumPy arrays work too (variabl
 | `n_orderings` | `10` | How many diffusion time steps are used to compute orderings (`n_orderings + 1` orderings with the defaults). |
 | `normalize` | `True` | Standardise each variable to zero mean and unit variance before training. |
 | `allow_instantaneous` | `False` | Also allow edges within the same time step. |
+| `pruning_cutoff` | `0.001` | Significance level of the final pruning step: a candidate parent is kept if its p-value is below this. Higher = more edges. |
 | `random_state` | `None` | Seed for reproducible results. |
 
 Training settings (`epochs`, `batch_size`, `learning_rate`, ...) are listed in `help(DOTS)`.
