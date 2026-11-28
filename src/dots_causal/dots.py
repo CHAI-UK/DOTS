@@ -1,3 +1,6 @@
+import random
+import warnings
+
 import torch
 import numpy as np
 
@@ -15,10 +18,13 @@ from .pruning import cam_pruning
 from .utils import full_DAG, get_soft_transitive_closure_from_orderings, apply_temporal_constraint
 
 class DiffBase():
-    def __init__(self, n_nodes, masking = True, residue= True, 
-                epochs: int = int(3e3), batch_size : int = 1024, learning_rate : float = 0.001, nn_depth_mul=3, steps=1e2, esw=300):
+    def __init__(self, n_nodes, masking = True, residue= True,
+                epochs: int = int(3e3), batch_size : int = 1024, learning_rate : float = 0.001, nn_depth_mul=3, steps=1e2, esw=300,
+                random_state=None):
         self.n_nodes = n_nodes
         assert self.n_nodes > 1, "Not enough nodes, make sure the dataset contain at least 2 variables (columns)."
+        self.random_state = random_state
+        self._seed()  # before the model is created, so weight initialisation is reproducible
         self.device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
 
         ## Diffusion parameters
@@ -53,8 +59,20 @@ class DiffBase():
         self.sorting = (not masking) and (not residue)
         ## Pruning
         self.cutoff = 0.001
-    
+
+    def _seed(self):
+        """Seed the global RNGs that DOTS draws from (PyTorch, NumPy, `random`) if `random_state` is set.
+
+        The Gaussian mixture step and the R pruning step already use fixed seeds.
+        """
+        if self.random_state is None:
+            return
+        random.seed(self.random_state)
+        np.random.seed(self.random_state)
+        torch.manual_seed(self.random_state)  # also seeds all CUDA devices
+
     def fit(self, X, constraint=False, inst_const=True, nb_timesteps=-1, nb_variables=-1, nb_orderings=10):
+        self._seed()
         X = self.normalize_data(X)
         self.train_score(X)
         order = self.topological_ordering(X)
@@ -77,7 +95,10 @@ class DiffBase():
     def train_score(self, X, fixed = None):
         if fixed is not None:
             self.epochs = fixed
+        # Validation-based checkpointing starts after this epoch (first check at epoch 310).
         best_model_state_epoch = 300
+        best_model_state = None
+        self.best_loss = float("inf")  # reset so a second fit() starts its own model selection
         self.model.train()
         n_samples = X.shape[0]
         self.batch_size = min(n_samples, self.batch_size)
@@ -128,9 +149,16 @@ class DiffBase():
                 if epoch - best_model_state_epoch > self.early_stopping_wait: # Early stopping
                     break
         if fixed is None:
-            print(f"Early stoping at epoch {epoch}")
-            print(f"Best model at epoch {best_model_state_epoch} with loss {self.best_loss}")
-            self.model.load_state_dict(best_model_state)
+            if best_model_state is None:
+                warnings.warn(
+                    f"Training ran for {self.epochs} epochs, but validation-based model selection "
+                    "only starts at epoch 310, so the weights from the final epoch are used. "
+                    "Use epochs > 310 for early stopping and best-model selection."
+                )
+            else:
+                print(f"Early stoping at epoch {epoch}")
+                print(f"Best model at epoch {best_model_state_epoch} with loss {self.best_loss}")
+                self.model.load_state_dict(best_model_state)
 
     def compute_hessian_get_leaves(self, X, steps_list, eval_batch_size, order, active_nodes):
         leaves_per_step = list()
@@ -264,11 +292,26 @@ class DiffBase():
         return selected_indices
 
 class DOTS(DiffBase):
-    def __init__(self, n_nodes, masking = True, residue= True, 
-                epochs: int = int(3e3), batch_size : int = 1024, learning_rate : float = 0.001, nn_depth_mul=3, steps=1e2, esw=300):
-        super().__init__(n_nodes, masking, residue, epochs, batch_size, learning_rate, nn_depth_mul, steps, esw)
-    
+    """Diffusion Ordered Temporal Structure.
+
+    Parameters
+    ----------
+    n_nodes : int
+        Number of columns in the lagged data (variables x lags).
+    random_state : int or None, default None
+        Seed for reproducible results. When set, the PyTorch, NumPy and `random`
+        global RNGs are seeded when the model is created and again at the start of
+        `fit`, so two models created with the same seed give the same graph on the
+        same data and hardware. Results on GPU may still differ slightly between runs.
+        `None` leaves the RNGs untouched (behaviour of version 0.1.0).
+    """
+    def __init__(self, n_nodes, masking = True, residue= True,
+                epochs: int = int(3e3), batch_size : int = 1024, learning_rate : float = 0.001, nn_depth_mul=3, steps=1e2, esw=300,
+                random_state=None):
+        super().__init__(n_nodes, masking, residue, epochs, batch_size, learning_rate, nn_depth_mul, steps, esw, random_state)
+
     def fit(self, X, constraint=True, inst_const=True, nb_timesteps=-1, nb_variables=-1, nb_orderings=10):
+        self._seed()
         X = self.normalize_data(X)
         self.train_score(X)
         steps_list = list(range(0, self.n_steps+1, self.n_steps//nb_orderings))
