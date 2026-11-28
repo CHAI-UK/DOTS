@@ -3,6 +3,28 @@
 All notable changes to `dots-causal`. The code used for the paper is the
 [`tmlr-2025`](https://github.com/chai-uk/dots/tree/tmlr-2025) release.
 
+## Unreleased
+
+### Changed
+- **No more R dependency.** The CAM pruning step is now a pure-Python port of the R/`mgcv`
+  implementation (`dots_causal.gam`): the same thin plate regression spline basis (including
+  `mgcv`'s knot subsampling for more than 2000 points, with R's random number generator
+  reproduced exactly), sum-to-zero constraints, GCV smoothing parameter selection and the
+  Wood (2013) p-values used by `summary.gam`. `scipy` is now a direct dependency.
+- On 96 synthetic datasets (264 tested terms, 150-4999 samples, 1-5 parents) the Python
+  pruning made the same keep/drop decision as R for every term at cutoffs 0.001, 0.01 and
+  0.05, and the median relative difference in p-values is below 1e-5. The GCV optimum is
+  the same as `mgcv`'s in 79 of 96 models and lower in 8. In the remaining 9, at least one
+  term is reduced to a straight line; in the case checked, `mgcv`'s reported fit differs
+  from the exact fit at its own smoothing parameters (verified in 50-digit arithmetic).
+  On the demo data, Python and R prune the DOTS candidate graph identically.
+- A covariate with fewer unique values than basis functions (e.g. binary) is now fitted
+  with a smaller, unpenalised basis; the R version stopped with an error.
+
+### Removed
+- `RNotFoundError` and the bundled R scripts. The R scripts are kept in `tests/r_reference/`
+  to compare the Python port with R when R is available.
+
 ## 0.2.0
 
 ### Changed (breaking)

@@ -28,6 +28,7 @@ dependencies = [
     "numpy",
     "pandas",
     "scikit-learn",
+    "scipy",
     "networkx",
     "tqdm",
 ]
@@ -46,5 +47,3 @@ version = { attr = "dots_causal.__version__" }
 [tool.setuptools.packages.find]
 where = ["src"]
 
-[tool.setuptools.package-data]
-dots_causal = ["r_scripts/*.R"]

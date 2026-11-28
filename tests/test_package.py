@@ -1,4 +1,3 @@
-import shutil
 from pathlib import Path
 
 import numpy as np
@@ -9,21 +8,15 @@ import torch
 import dots_causal
 from dots_causal import DOTS, make_lagged, perform_eval
 from dots_causal.eval_utils import get_result_adjmat
-from dots_causal.pruning import R_SCRIPTS_DIR, cam_pruning
+from dots_causal.pruning import cam_pruning
 from dots_causal.utils import apply_temporal_constraint, full_DAG, get_soft_transitive_closure_from_orderings
 
-needs_r = pytest.mark.skipif(shutil.which("Rscript") is None, reason="Rscript not installed")
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
 
 def test_public_api():
     assert dots_causal.__version__
     assert callable(dots_causal.DOTS)
-
-
-def test_r_scripts_are_packaged():
-    for name in ["cam_pruning.R", "pruning.R", "selGam.R", "train_gam.R"]:
-        assert (R_SCRIPTS_DIR / name).is_file()
 
 
 def test_full_dag_and_temporal_constraint():
@@ -33,9 +26,7 @@ def test_full_dag_and_temporal_constraint():
     assert out.shape == (4, 4)
 
 
-@needs_r
-def test_cam_pruning_runs_from_any_cwd(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)  # R sources must not depend on the cwd
+def test_cam_pruning_finds_parent():
     rng = np.random.default_rng(0)
     x0 = rng.normal(size=300)
     x1 = np.sin(x0) + 0.1 * rng.normal(size=300)
@@ -46,9 +37,7 @@ def test_cam_pruning_runs_from_any_cwd(tmp_path, monkeypatch):
     assert adj[0, 1] == 1
 
 
-@needs_r
-def test_pruning_cutoff_controls_kept_edges(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
+def test_pruning_cutoff_controls_kept_edges():
     rng = np.random.default_rng(0)
     x0 = rng.normal(size=300)
     x1 = np.sin(x0) + 0.1 * rng.normal(size=300)
@@ -157,7 +146,6 @@ def _small_dots(epochs, **kwargs):
     return DOTS(max_lag=1, epochs=epochs, batch_size=128, nn_depth_mul=1, steps=10, n_orderings=2, **kwargs)
 
 
-@needs_r
 def test_fit_returns_named_graph(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     data = _toy_series()
@@ -171,7 +159,6 @@ def test_fit_returns_named_graph(tmp_path, monkeypatch):
     assert graph.loc[["cause_lag0", "effect_var_lag0"], ["cause_lag0", "effect_var_lag0"]].to_numpy().sum() == 0  # no instantaneous
 
 
-@needs_r
 @pytest.mark.filterwarnings("ignore:Training ran for")
 def test_fit_accepts_arrays_and_options(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
@@ -180,7 +167,6 @@ def test_fit_accepts_arrays_and_options(tmp_path, monkeypatch):
     assert list(graph.columns) == ["X1_lag0", "X2_lag0", "X1_lag1", "X2_lag1"]
 
 
-@needs_r
 def test_dots_fit_with_model_selection(tmp_path, monkeypatch):
     # > 310 epochs: validation-based best-model selection runs (first check at epoch 310)
     monkeypatch.chdir(tmp_path)
@@ -188,7 +174,6 @@ def test_dots_fit_with_model_selection(tmp_path, monkeypatch):
     assert graph.shape == (4, 4)
 
 
-@needs_r
 def test_dots_refit_same_instance(tmp_path, monkeypatch):
     # best_loss used to carry over between fits, so a second fit could crash.
     monkeypatch.chdir(tmp_path)
@@ -219,7 +204,6 @@ def test_random_state_reproducible_weight_init():
     assert not _same_state(_initial_state(0), _initial_state(1))
 
 
-@needs_r
 @pytest.mark.filterwarnings("ignore:Training ran for")
 def test_random_state_reproducible_fit(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)

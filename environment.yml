@@ -1,4 +1,5 @@
-# Development environment for the dots-causal package (Python + R/mgcv).
+# Development environment for the dots-causal package.
+# R + mgcv are only needed to run the comparison tests against the original R pruning.
 # For the exact environment used in the paper, see environment.yml in the
 # tmlr-2025 release: https://github.com/chai-uk/dots/tree/tmlr-2025
 name: dots
