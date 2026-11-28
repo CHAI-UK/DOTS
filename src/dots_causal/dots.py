@@ -26,7 +26,7 @@ class DiffBase():
     """
     def __init__(self, masking = True, residue= True,
                 epochs: int = int(3e3), batch_size : int = 1024, learning_rate : float = 0.001, nn_depth_mul=3, steps=1e2, esw=300,
-                normalize=True, random_state=None):
+                normalize=True, random_state=None, pruning_cutoff=0.001):
         self.random_state = random_state
         self.normalize = normalize
         self.device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
@@ -48,7 +48,7 @@ class DiffBase():
         self.residue = residue
         self.sorting = (not masking) and (not residue)
         ## Pruning
-        self.cutoff = 0.001
+        self.cutoff = pruning_cutoff  # p-value threshold: a candidate parent is kept if p < cutoff
 
     def _build(self, n_nodes):
         """Create the diffusion schedule, network and optimiser for data with `n_nodes` columns."""
@@ -336,6 +336,10 @@ class DOTS(DiffBase):
     allow_instantaneous : bool, default False
         Allow edges between variables at the same time step (``lag0 -> lag0``).
         By default only edges from the past to the present are returned.
+    pruning_cutoff : float, default 0.001
+        Significance level of the pruning step: for each variable, a GAM is fitted on its
+        candidate parents and a parent is kept if its p-value is below this value. Higher
+        values keep more edges. In ``(0, 1]``.
     epochs, batch_size, learning_rate, nn_depth_mul, steps, esw
         Training settings for the diffusion model (``steps``: diffusion time steps,
         ``esw``: early-stopping patience in epochs).
@@ -353,7 +357,7 @@ class DOTS(DiffBase):
         The graph from the last call to `fit` (same as its return value).
     """
     def __init__(self, *, max_lag=1, n_orderings=10, voting_threshold=0.0, normalize=True,
-                allow_instantaneous=False,
+                allow_instantaneous=False, pruning_cutoff=0.001,
                 epochs: int = int(3e3), batch_size : int = 1024, learning_rate : float = 0.001, nn_depth_mul=3, steps=1e2, esw=300,
                 masking=True, residue=True, random_state=None):
         if isinstance(max_lag, bool) or not isinstance(max_lag, (int, np.integer)) or max_lag < 0:
@@ -364,8 +368,10 @@ class DOTS(DiffBase):
             raise ValueError(f"voting_threshold must be in [0, 1), got {voting_threshold!r}")
         if not 1 <= n_orderings <= int(steps):
             raise ValueError(f"n_orderings must be between 1 and steps ({int(steps)}), got {n_orderings!r}")
+        if not 0.0 < pruning_cutoff <= 1.0:
+            raise ValueError(f"pruning_cutoff must be in (0, 1], got {pruning_cutoff!r}")
         super().__init__(masking, residue, epochs, batch_size, learning_rate, nn_depth_mul, steps, esw,
-                         normalize, random_state)
+                         normalize, random_state, pruning_cutoff)
         self.max_lag = int(max_lag)
         self.n_orderings = n_orderings
         self.voting_threshold = voting_threshold

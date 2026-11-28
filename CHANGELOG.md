@@ -26,6 +26,8 @@ reproduces `samples_lagged.csv`), so with the default options the method is unch
 - `max_lag`, `voting_threshold` (fraction of orderings an edge must agree with; default 0.0
   keeps the published behaviour), `normalize` (standardise the data, default True) and
   `allow_instantaneous` arguments for `DOTS`.
+- `pruning_cutoff` argument (default 0.001, as before) for the p-value threshold of the
+  pruning step; also available on `DiffBase`.
 - `make_lagged(data, max_lag)` to build the lagged data DOTS uses.
 - `perform_eval` infers the variable names from the graph when `cols` is omitted, and
   supports variable names containing underscores.
