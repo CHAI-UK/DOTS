@@ -3,7 +3,7 @@
 All notable changes to `dots-causal`. The code used for the paper is the
 [`tmlr-2025`](https://github.com/chai-uk/dots/tree/tmlr-2025) release.
 
-## Unreleased
+## 0.3.0
 
 ### Changed
 - **No more R dependency.** The CAM pruning step is now a pure-Python port of the R/`mgcv`
