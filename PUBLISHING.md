@@ -16,14 +16,31 @@ pytest tests                    # R-dependent tests are skipped if Rscript is ab
 python demo.py                  # full demo (needs R + mgcv)
 ```
 
-## Release
+## Release (GitHub Actions + Trusted Publishing)
 
-1. Bump `__version__` in `src/dots_causal/__init__.py`.
-2. Try TestPyPI first: `twine upload --repository testpypi dist/*`, then
-   `pip install --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ dots-causal`.
-3. Upload to PyPI: `twine upload dist/*` (use an API token from your PyPI account,
-   or set up [Trusted Publishing](https://docs.pypi.org/trusted-publishers/) from GitHub Actions).
-4. Tag the release in git (e.g. `v0.1.0`) so each PyPI version maps to a commit.
+Releases are uploaded by `.github/workflows/publish.yml`. It builds the package, tests the built
+wheel (with R + `mgcv`), and uploads using PyPI Trusted Publishing, so no API tokens are stored.
+
+### One-time setup
+
+1. **PyPI:** log in at https://pypi.org, go to *Your account → Publishing → Add a new pending publisher*,
+   and enter:
+   - PyPI project name: `dots-causal`
+   - Owner: `CHAI-UK` · Repository name: `DOTS`
+   - Workflow name: `publish.yml` · Environment name: `pypi`
+2. **TestPyPI:** the same at https://test.pypi.org (a separate account), with environment name `testpypi`.
+3. **GitHub (optional, recommended):** in the repo's *Settings → Environments*, create `pypi` and add
+   yourself as a required reviewer, so every PyPI upload waits for a click.
+
+### Each release
+
+1. Bump `__version__` in `src/dots_causal/__init__.py` (merged to `main`).
+2. **TestPyPI dry run:** *Actions → Publish to PyPI → Run workflow* on `main`. Then check:
+   `pip install --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ dots-causal`
+3. **PyPI:** create a GitHub release with a new tag `v<version>` (e.g. `v0.1.0`) on `main`
+   and publish it. The workflow refuses to upload if the tag doesn't match `__version__`.
+
+A version number can only be uploaded once to each index; to retry after a problem, bump the version.
 
 `0.1.0` is intended to match the paper code: compared with the `tmlr-2025` tag it only changes
 packaging (relative imports, `torch.func` instead of `functorch`, a built-in R launcher instead of
