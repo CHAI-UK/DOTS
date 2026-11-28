@@ -3,6 +3,7 @@ import warnings
 
 import torch
 import numpy as np
+import pandas as pd
 
 from ._compat import vmap, jacrev, jacfwd
 from collections import Counter
@@ -15,41 +16,30 @@ from .gaussian_diffusion import GaussianDiffusion, UniformSampler, get_named_bet
         LossType, ModelMeanType, ModelVarType
 from .nn import DiffMLP
 from .pruning import cam_pruning
-from .utils import full_DAG, get_soft_transitive_closure_from_orderings, apply_temporal_constraint
+from .utils import full_DAG, get_soft_transitive_closure_from_orderings, apply_temporal_constraint, make_lagged
 
 class DiffBase():
-    def __init__(self, n_nodes, masking = True, residue= True,
+    """Low-level diffusion-based ordering and pruning on an already prepared data matrix.
+
+    Most users want :class:`DOTS`, which works on raw time series. The network is
+    created in :meth:`fit`, once the number of columns is known.
+    """
+    def __init__(self, masking = True, residue= True,
                 epochs: int = int(3e3), batch_size : int = 1024, learning_rate : float = 0.001, nn_depth_mul=3, steps=1e2, esw=300,
-                random_state=None):
-        self.n_nodes = n_nodes
-        assert self.n_nodes > 1, "Not enough nodes, make sure the dataset contain at least 2 variables (columns)."
+                normalize=True, random_state=None):
         self.random_state = random_state
-        self._seed()  # before the model is created, so weight initialisation is reproducible
+        self.normalize = normalize
         self.device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
 
         ## Diffusion parameters
         self.n_steps = int(steps)
-        betas = get_named_beta_schedule(schedule_name = "linear", 
-                                        num_diffusion_timesteps = self.n_steps, scale = 1, 
-                                        beta_start = 0.0001, beta_end = 0.02)
-        self.gaussian_diffusion = GaussianDiffusion(betas = betas, 
-                                                    loss_type = LossType.MSE, 
-                                                    model_mean_type= ModelMeanType.EPSILON,#START_X,EPSILON
-                                                    model_var_type= ModelVarType.FIXED_LARGE,
-                                                    rescale_timesteps = True,
-                                                    )
-        self.schedule_sampler = UniformSampler(self.gaussian_diffusion)
 
         ## Diffusion training
-        self.epochs = epochs 
+        self.epochs = epochs
         self.batch_size = int(batch_size)
-        self.model = DiffMLP(n_nodes, depth_mul= nn_depth_mul).to(self.device)
-        n_trainable_params = sum(p.numel() for p in self.model.parameters() if p.requires_grad)
-        print(f'MLP number of parameters {n_trainable_params}')
-        self.model.float()
-        self.opt = torch.optim.Adam(self.model.parameters(), float(learning_rate))
-        self.val_diffusion_loss = []
-        self.best_loss = float("inf")
+        self._init_batch_size = self.batch_size  # train_score shrinks batch_size to the data size
+        self.learning_rate = learning_rate
+        self.nn_depth_mul = nn_depth_mul
         self.early_stopping_wait = esw
 
         ## Topological Ordering
@@ -59,6 +49,30 @@ class DiffBase():
         self.sorting = (not masking) and (not residue)
         ## Pruning
         self.cutoff = 0.001
+
+    def _build(self, n_nodes):
+        """Create the diffusion schedule, network and optimiser for data with `n_nodes` columns."""
+        self.n_nodes = n_nodes
+        assert self.n_nodes > 1, "Not enough nodes, make sure the dataset contain at least 2 variables (columns)."
+        betas = get_named_beta_schedule(schedule_name = "linear",
+                                        num_diffusion_timesteps = self.n_steps, scale = 1,
+                                        beta_start = 0.0001, beta_end = 0.02)
+        self.gaussian_diffusion = GaussianDiffusion(betas = betas,
+                                                    loss_type = LossType.MSE,
+                                                    model_mean_type= ModelMeanType.EPSILON,#START_X,EPSILON
+                                                    model_var_type= ModelVarType.FIXED_LARGE,
+                                                    rescale_timesteps = True,
+                                                    )
+        self.schedule_sampler = UniformSampler(self.gaussian_diffusion)
+
+        self.batch_size = self._init_batch_size
+        self.model = DiffMLP(n_nodes, depth_mul= self.nn_depth_mul).to(self.device)
+        n_trainable_params = sum(p.numel() for p in self.model.parameters() if p.requires_grad)
+        print(f'MLP number of parameters {n_trainable_params}')
+        self.model.float()
+        self.opt = torch.optim.Adam(self.model.parameters(), float(self.learning_rate))
+        self.val_diffusion_loss = []
+        self.best_loss = float("inf")
 
     def _seed(self):
         """Seed the global RNGs that DOTS draws from (PyTorch, NumPy, `random`) if `random_state` is set.
@@ -72,7 +86,9 @@ class DiffBase():
         torch.manual_seed(self.random_state)  # also seeds all CUDA devices
 
     def fit(self, X, constraint=False, inst_const=True, nb_timesteps=-1, nb_variables=-1, nb_orderings=10):
+        """Fit on a prepared (e.g. already lagged) array; returns the adjacency matrix as an array."""
         self._seed()
+        self._build(X.shape[1])
         X = self.normalize_data(X)
         self.train_score(X)
         order = self.topological_ordering(X)
@@ -82,7 +98,8 @@ class DiffBase():
         return adj
     
     def normalize_data(self, X):
-        X = (X - X.mean(0, keepdims = True)) / X.std(0, keepdims = True)
+        if self.normalize:
+            X = (X - X.mean(0, keepdims = True)) / X.std(0, keepdims = True)
         X = torch.FloatTensor(X).to(self.device)
         return X
 
@@ -292,35 +309,105 @@ class DiffBase():
         return selected_indices
 
 class DOTS(DiffBase):
-    """Diffusion Ordered Temporal Structure.
+    """Diffusion Ordered Temporal Structure: causal discovery from time series.
+
+    Example
+    -------
+    >>> data = pd.read_csv("data/samples.csv")        # one column per variable, rows in time order
+    >>> graph = DOTS(max_lag=1, random_state=0).fit(data)
+
+    All arguments are keyword-only.
 
     Parameters
     ----------
-    n_nodes : int
-        Number of columns in the lagged data (variables x lags).
+    max_lag : int, default 1
+        Number of past time steps considered as causes. The data is expanded internally
+        into columns ``<name>_lag0`` (current step) ... ``<name>_lag<max_lag>``.
+    n_orderings : int, default 10
+        Controls how many topological orderings are combined by voting: one ordering is
+        computed at each of the diffusion time steps ``0, steps // n_orderings, ..., steps``
+        (11 orderings with the defaults). Must be between 1 and ``steps``.
+    voting_threshold : float, default 0.0
+        An edge is kept as a candidate (before pruning) if it is consistent with more than
+        this fraction of the orderings. ``0.0`` keeps edges allowed by any ordering (the
+        method as published); higher values give sparser candidate graphs. In ``[0, 1)``.
+    normalize : bool, default True
+        Standardise each (lagged) column to zero mean and unit variance before training.
+    allow_instantaneous : bool, default False
+        Allow edges between variables at the same time step (``lag0 -> lag0``).
+        By default only edges from the past to the present are returned.
+    epochs, batch_size, learning_rate, nn_depth_mul, steps, esw
+        Training settings for the diffusion model (``steps``: diffusion time steps,
+        ``esw``: early-stopping patience in epochs).
+    masking, residue : bool, default True
+        Variants of the leaf-finding procedure used to build each ordering.
     random_state : int or None, default None
         Seed for reproducible results. When set, the PyTorch, NumPy and `random`
-        global RNGs are seeded when the model is created and again at the start of
-        `fit`, so two models created with the same seed give the same graph on the
-        same data and hardware. Results on GPU may still differ slightly between runs.
-        `None` leaves the RNGs untouched (behaviour of version 0.1.0).
-    """
-    def __init__(self, n_nodes, masking = True, residue= True,
-                epochs: int = int(3e3), batch_size : int = 1024, learning_rate : float = 0.001, nn_depth_mul=3, steps=1e2, esw=300,
-                random_state=None):
-        super().__init__(n_nodes, masking, residue, epochs, batch_size, learning_rate, nn_depth_mul, steps, esw, random_state)
+        global RNGs are seeded at the start of `fit`, so two fits with the same seed
+        give the same graph on the same data and hardware. Results on GPU may still
+        differ slightly between runs. `None` leaves the RNGs untouched.
 
-    def fit(self, X, constraint=True, inst_const=True, nb_timesteps=-1, nb_variables=-1, nb_orderings=10):
+    Attributes
+    ----------
+    adjacency_ : pandas.DataFrame
+        The graph from the last call to `fit` (same as its return value).
+    """
+    def __init__(self, *, max_lag=1, n_orderings=10, voting_threshold=0.0, normalize=True,
+                allow_instantaneous=False,
+                epochs: int = int(3e3), batch_size : int = 1024, learning_rate : float = 0.001, nn_depth_mul=3, steps=1e2, esw=300,
+                masking=True, residue=True, random_state=None):
+        if isinstance(max_lag, bool) or not isinstance(max_lag, (int, np.integer)) or max_lag < 0:
+            raise ValueError(f"max_lag must be a non-negative integer, got {max_lag!r}")
+        if max_lag == 0 and not allow_instantaneous:
+            raise ValueError("max_lag=0 leaves no possible edges unless allow_instantaneous=True")
+        if not 0.0 <= voting_threshold < 1.0:
+            raise ValueError(f"voting_threshold must be in [0, 1), got {voting_threshold!r}")
+        if not 1 <= n_orderings <= int(steps):
+            raise ValueError(f"n_orderings must be between 1 and steps ({int(steps)}), got {n_orderings!r}")
+        super().__init__(masking, residue, epochs, batch_size, learning_rate, nn_depth_mul, steps, esw,
+                         normalize, random_state)
+        self.max_lag = int(max_lag)
+        self.n_orderings = n_orderings
+        self.voting_threshold = voting_threshold
+        self.allow_instantaneous = allow_instantaneous
+
+    def fit(self, X):
+        """Learn the causal graph of a multivariate time series.
+
+        Parameters
+        ----------
+        X : pandas.DataFrame or array-like of shape (n_timesteps, n_variables)
+            The raw (not lagged) time series, rows in time order. Column names are used
+            for the graph; arrays get names ``X1, X2, ...``.
+
+        Returns
+        -------
+        pandas.DataFrame of shape (n_variables * (max_lag + 1),) * 2
+            Adjacency matrix with 0/1 entries over the lagged variables
+            (``<name>_lag0`` ... ``<name>_lag<max_lag>``): ``graph.loc[cause, effect] == 1``
+            means an estimated edge from ``cause`` to ``effect``.
+        """
+        lagged = make_lagged(X, self.max_lag)
+        if len(lagged) < 10:
+            raise ValueError(f"Not enough time steps: {len(lagged)} rows remain after lagging with max_lag={self.max_lag}")
+        values = lagged.to_numpy(dtype=float, copy=True)  # writable copy (pandas may return a read-only view)
+        if self.normalize and np.any(values.std(axis=0) == 0):
+            constant = list(lagged.columns[values.std(axis=0) == 0])
+            raise ValueError(f"Cannot standardise constant columns: {constant}")
+        nb_variables = lagged.shape[1] // (self.max_lag + 1)
+
         self._seed()
-        X = self.normalize_data(X)
+        self._build(lagged.shape[1])
+        X = self.normalize_data(values)
         self.train_score(X)
-        steps_list = list(range(0, self.n_steps+1, self.n_steps//nb_orderings))
+        steps_list = list(range(0, self.n_steps+1, self.n_steps//self.n_orderings))
         orders = list()
         for step in steps_list:
             order = self.topological_ordering(X, step=step)
             orders.append(order)
-        adj_matrix = get_soft_transitive_closure_from_orderings(orders)
+        adj_matrix = get_soft_transitive_closure_from_orderings(orders, self.voting_threshold)
         adj = self.pruning_adj(adj_matrix.astype(int), X.detach().cpu().numpy())
-        if constraint:
-            adj = apply_temporal_constraint(adj, nb_timesteps, nb_variables, inst_const)
-        return adj
+        adj = apply_temporal_constraint(adj, self.max_lag + 1, nb_variables,
+                                        instantanous_constraint=not self.allow_instantaneous)
+        self.adjacency_ = pd.DataFrame(np.asarray(adj, dtype=int), index=lagged.columns, columns=lagged.columns)
+        return self.adjacency_
