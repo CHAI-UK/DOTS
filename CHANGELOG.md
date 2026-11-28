@@ -3,7 +3,7 @@
 All notable changes to `dots-causal`. The code used for the paper is the
 [`tmlr-2025`](https://github.com/chai-uk/dots/tree/tmlr-2025) release.
 
-## Unreleased
+## 0.2.0
 
 ### Changed (breaking)
 - `DOTS` now takes the raw time series instead of pre-lagged data, and builds the lagged
