@@ -8,7 +8,7 @@ from .eval_utils import perform_eval, read_json
 from .pruning import RNotFoundError
 from .utils import apply_temporal_constraint, make_lagged
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "DOTS",
