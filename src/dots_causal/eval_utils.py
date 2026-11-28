@@ -27,11 +27,10 @@ def tgraph_to_list(tg):
 def process_parents(parents):
     pa_t = defaultdict(list)
     for p in parents:
-        # X1_lag0
-        p_split = p.split('_')
-        name = p_split[0]
+        # X1_lag0 (split on the last '_' so variable names may contain underscores)
+        name, lag_str = p.rsplit('_', 1)
         # 'lag' is always 3 chars, followed by a number
-        lag = int(p_split[1][3:])
+        lag = int(lag_str[3:])
         pa_t[name].append(lag)
     return pa_t
 
@@ -43,7 +42,7 @@ def tadjmat_to_tgraph(adjmat, nodes):
 
     # check only parents of non-lagged nodes
     for child in adjmat.columns[:n_features]:
-        child_name = child.split('_')[0]
+        child_name = child.rsplit('_', 1)[0]
         pa = adjmat.loc[adjmat[child] > 0, child].index.to_list()
         pa_d = process_parents(pa)
         for pa_key in pa_d:
@@ -77,7 +76,13 @@ def get_result_adjmat(adjmat, nodes):
 
     return d
 
-def perform_eval(g_true, adj_hat, cols):
+def perform_eval(g_true, adj_hat, cols=None):
+    """Compare an estimated lagged adjacency matrix (e.g. the output of DOTS.fit) to a true graph.
+
+    cols: the variable names (without '_lag' suffix); inferred from the '_lag0' columns if omitted.
+    """
+    if cols is None:
+        cols = [c.rsplit('_', 1)[0] for c in adj_hat.columns if c.endswith('_lag0')]
     g_hat = get_result_adjmat(adj_hat, cols)
 
     me = ModelEvaluation(dict_to_graph(g_hat['graph']))

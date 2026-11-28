@@ -44,25 +44,35 @@ A GPU is used automatically when PyTorch detects CUDA; otherwise DOTS runs on CP
 
 ## Quick start
 
-DOTS takes *lagged* data: one column per variable per lag
-(e.g. `X1_lag0, X2_lag0, X1_lag1, X2_lag1`, ...), with variables ordered within each lag.
+Pass your time series as it is (one column per variable, rows in time order) and choose how many past time steps to consider:
 
 ```python
 import pandas as pd
 from dots_causal import DOTS
 
-data_lagged = pd.read_csv("data/samples_lagged.csv")  # columns: X1_lag0, X2_lag0, X3_lag0, X1_lag1, ...
-nb_vars = 3
-nb_nodes = data_lagged.shape[1]
-nb_lags = nb_nodes // nb_vars
-
-model = DOTS(nb_nodes, random_state=0)  # random_state: optional, for reproducible runs
-adj = model.fit(data_lagged.to_numpy(), nb_timesteps=nb_lags, nb_variables=nb_vars)
-
-adj_df = pd.DataFrame(adj, columns=data_lagged.columns, index=data_lagged.columns)
+data = pd.read_csv("data/samples.csv")                # columns: X1, X2, X3
+graph = DOTS(max_lag=1, random_state=0).fit(data)
 ```
 
-`adj[i, j] == 1` means an estimated edge from node `i` to node `j`.
+`graph` is a pandas DataFrame over the lagged variables (`X1_lag0, X2_lag0, X3_lag0, X1_lag1, ...`,
+where `lag0` is the current time step and `lag1` the previous one).
+`graph.loc[cause, effect] == 1` means an estimated edge, e.g. `graph.loc["X1_lag1", "X2_lag0"]`
+is an effect of `X1` on `X2` one time step later. NumPy arrays work too (variables are then named `X1, X2, ...`).
+`random_state` is optional and makes runs reproducible.
+
+### Options
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `max_lag` | `1` | Number of past time steps considered as causes. |
+| `voting_threshold` | `0.0` | DOTS combines several causal orderings by voting. A candidate edge must agree with more than this fraction of them (before pruning). `0.0` = any ordering (as in the paper); higher = sparser. |
+| `n_orderings` | `10` | How many diffusion time steps are used to compute orderings (`n_orderings + 1` orderings with the defaults). |
+| `normalize` | `True` | Standardise each variable to zero mean and unit variance before training. |
+| `allow_instantaneous` | `False` | Also allow edges within the same time step. |
+| `random_state` | `None` | Seed for reproducible results. |
+
+Training settings (`epochs`, `batch_size`, `learning_rate`, ...) are listed in `help(DOTS)`.
+To see the lagged data DOTS works with, use `dots_causal.make_lagged(data, max_lag)`.
 
 ### Evaluating against a known graph
 
@@ -70,7 +80,7 @@ adj_df = pd.DataFrame(adj, columns=data_lagged.columns, index=data_lagged.column
 from dots_causal import perform_eval, read_json
 
 graphs_true = read_json("data/graphs_true.json")
-print(perform_eval(graphs_true, adj_df, ["X1", "X2", "X3"]))
+print(perform_eval(graphs_true, graph))
 ```
 
 ## Demo

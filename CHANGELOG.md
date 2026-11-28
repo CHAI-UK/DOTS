@@ -5,11 +5,34 @@ All notable changes to `dots-causal`. The code used for the paper is the
 
 ## Unreleased
 
+### Changed (breaking)
+- `DOTS` now takes the raw time series instead of pre-lagged data, and builds the lagged
+  variables itself. The new interface is `graph = DOTS(max_lag=1).fit(data)`:
+  - `DOTS(...)` no longer takes `n_nodes`; the network is created in `fit`, sized to the data.
+    All `DOTS` arguments are keyword-only, so 0.1.0-style `DOTS(n_nodes)` raises an error.
+  - `fit(X)` takes a DataFrame or array of shape (time steps, variables) and no other
+    arguments. `nb_timesteps` / `nb_variables` are derived from `max_lag`; `nb_orderings`
+    and `inst_const` became the `n_orderings` and `allow_instantaneous` constructor
+    arguments. The temporal constraint is always applied.
+  - `fit` returns a pandas DataFrame indexed by the lagged variable names
+    (`<name>_lag0`, `<name>_lag1`, ...), also stored as `adjacency_`.
+  - Each `fit` builds a fresh network, so calling `fit` again starts from scratch.
+- `DiffBase(...)` no longer takes `n_nodes` either; its array-based `fit` builds the network.
+
+Lagging matches the layout of the paper's demo data exactly (`make_lagged(samples, 1)`
+reproduces `samples_lagged.csv`), so with the default options the method is unchanged.
+
 ### Added
+- `max_lag`, `voting_threshold` (fraction of orderings an edge must agree with; default 0.0
+  keeps the published behaviour), `normalize` (standardise the data, default True) and
+  `allow_instantaneous` arguments for `DOTS`.
+- `make_lagged(data, max_lag)` to build the lagged data DOTS uses.
+- `perform_eval` infers the variable names from the graph when `cols` is omitted, and
+  supports variable names containing underscores.
 - `random_state` argument for `DOTS` (and `DiffBase`). When set, the PyTorch, NumPy and
-  `random` global RNGs are seeded when the model is created and at the start of `fit`, so
+  `random` global RNGs are seeded at the start of `fit` (before the network is created), so
   repeated runs with the same seed give identical results (on the same hardware; GPU runs
-  may still differ slightly). The default `None` keeps the behaviour of 0.1.0.
+  may still differ slightly). The default `None` leaves the RNGs untouched.
 
 ### Fixed
 - `fit` no longer crashes with `UnboundLocalError` when training ends before the first

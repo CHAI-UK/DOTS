@@ -27,10 +27,54 @@ def get_transitive_closure_from_orderings(topological_orderings):
     transitive_closure = np.logical_and.reduce(full_DAGs).astype(int)
     return transitive_closure, full_DAGs
 
-def get_soft_transitive_closure_from_orderings(topological_orderings):
+def get_soft_transitive_closure_from_orderings(topological_orderings, threshold=0.0):
+    """Keep an edge if it is consistent with more than `threshold` (a fraction) of the orderings.
+
+    threshold=0.0 keeps edges allowed by at least one ordering.
+    """
     full_DAGs = [full_DAG(ordering) for ordering in topological_orderings]
-    transitive_closure_soft = np.sum(full_DAGs, axis=0).astype(int) > 0
+    votes = np.sum(full_DAGs, axis=0).astype(int)
+    transitive_closure_soft = votes > threshold * len(full_DAGs)
     return transitive_closure_soft
+
+def make_lagged(data, max_lag):
+    """Expand a time series into lagged columns.
+
+    Parameters
+    ----------
+    data : pandas.DataFrame or array-like of shape (n_timesteps, n_variables)
+        Rows in time order. Arrays get column names X1, X2, ...
+    max_lag : int
+        Largest lag to include.
+
+    Returns
+    -------
+    pandas.DataFrame of shape (n_timesteps - max_lag, n_variables * (max_lag + 1))
+        Columns ``<name>_lag0, ..., <name>_lag0, <name>_lag1, ...`` (all variables at
+        lag 0 first, then lag 1, ...). Row ``i`` holds time step ``i + max_lag`` in the
+        lag-0 columns and time step ``i + max_lag - k`` in the lag-``k`` columns.
+    """
+    if isinstance(data, pd.DataFrame):
+        names = [str(c) for c in data.columns]
+        try:
+            values = data.to_numpy(dtype=float)
+        except (TypeError, ValueError) as e:
+            raise ValueError(f"All columns must be numeric: {e}") from None
+    else:
+        values = np.asarray(data, dtype=float)
+        if values.ndim != 2:
+            raise ValueError(f"Expected a 2D array (n_timesteps, n_variables), got shape {values.shape}")
+        names = [f"X{i + 1}" for i in range(values.shape[1])]
+    if len(set(names)) != len(names):
+        raise ValueError("Column names must be unique")
+    if not np.all(np.isfinite(values)):
+        raise ValueError("Data contains NaN or infinite values")
+    n = values.shape[0]
+    if n <= max_lag:
+        raise ValueError(f"Need more than max_lag={max_lag} time steps, got {n}")
+    blocks = [values[max_lag - k: n - k] for k in range(max_lag + 1)]
+    columns = [f"{name}_lag{k}" for k in range(max_lag + 1) for name in names]
+    return pd.DataFrame(np.concatenate(blocks, axis=1), columns=columns)
 
 def np_to_csv(array, save_path):
     """

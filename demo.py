@@ -3,26 +3,16 @@ warnings.filterwarnings("ignore")
 
 import pandas as pd
 
-from dots_causal import DOTS
-from dots_causal import perform_eval, read_json
+from dots_causal import DOTS, perform_eval, read_json
 
-# load data
+# load data (one column per variable, rows in time order)
 data = pd.read_csv("./data/samples.csv")
-data_lagged = pd.read_csv("./data/samples_lagged.csv")
 
-nb_vars = data.shape[1]
-nb_nodes = data_lagged.shape[1]
-nb_lags = nb_nodes // nb_vars
+# learn the causal graph (DOTS creates the lagged variables itself)
+graph = DOTS(max_lag=1, random_state=0).fit(data)
+print(graph)
 
-# train DOTS
-dots = DOTS(nb_nodes)
-adj = dots.fit(data_lagged.to_numpy(), nb_timesteps=nb_lags, nb_variables=nb_vars)
-
-df_adj = pd.DataFrame(adj, columns=data_lagged.columns, index=data_lagged.columns)
-
-# load ground truth
+# evaluate against the ground truth
 graphs_true = read_json("./data/graphs_true.json")
-
-# evaluate
-result = perform_eval(graphs_true, df_adj, data.columns)
+result = perform_eval(graphs_true, graph)
 print(result)

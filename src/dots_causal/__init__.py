@@ -6,7 +6,7 @@ Causal structure learning from time series, as described in
 from .dots import DOTS, DiffBase
 from .eval_utils import perform_eval, read_json
 from .pruning import RNotFoundError
-from .utils import apply_temporal_constraint
+from .utils import apply_temporal_constraint, make_lagged
 
 __version__ = "0.1.0"
 
@@ -16,6 +16,7 @@ __all__ = [
     "perform_eval",
     "read_json",
     "apply_temporal_constraint",
+    "make_lagged",
     "RNotFoundError",
     "__version__",
 ]
