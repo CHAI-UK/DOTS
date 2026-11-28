@@ -12,14 +12,14 @@ python -m pip install build twine
 python -m build                 # creates dist/*.whl and dist/*.tar.gz
 twine check dist/*
 pip install "dist/dots_causal-<version>-py3-none-any.whl[test]"
-pytest tests                    # R-dependent tests are skipped if Rscript is absent
-python demo.py                  # full demo (needs R + mgcv)
+pytest tests                    # comparisons against R are skipped if R + mgcv are absent
+python demo.py                  # full demo
 ```
 
 ## Release (GitHub Actions + Trusted Publishing)
 
 Releases are uploaded by `.github/workflows/publish.yml`. It builds the package, tests the built
-wheel (with R + `mgcv`), and uploads using PyPI Trusted Publishing, so no API tokens are stored.
+wheel (with R + `mgcv` installed, so the Python pruning is also checked against R), and uploads using PyPI Trusted Publishing, so no API tokens are stored.
 
 ### One-time setup
 

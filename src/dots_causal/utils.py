@@ -1,7 +1,5 @@
 import numpy as np
-import uuid
 import pandas as pd
-import os 
 from itertools import permutations, product
 
 def num_errors(order, adj):
@@ -75,25 +73,6 @@ def make_lagged(data, max_lag):
     blocks = [values[max_lag - k: n - k] for k in range(max_lag + 1)]
     columns = [f"{name}_lag{k}" for k in range(max_lag + 1) for name in names]
     return pd.DataFrame(np.concatenate(blocks, axis=1), columns=columns)
-
-def np_to_csv(array, save_path):
-    """
-    Convert np array to .csv
-    array: numpy array
-        the numpy array to convert to csv
-    save_path: str
-        where to temporarily save the csv
-    Return the path to the csv file
-    """
-    id = str(uuid.uuid4())
-    #output = os.path.join(os.path.dirname(save_path), 'tmp_' + id + '.csv')
-    output = os.path.join(save_path, 'tmp_' + id + '.csv')
-
-    df = pd.DataFrame(array)
-    df.to_csv(output, header=False, index=False)
-
-    return output
-
 
 def get_value_from_str(exp_name : str, variable : str, type_func = str):
     value_init_pos = exp_name.rfind(variable) + len(variable)

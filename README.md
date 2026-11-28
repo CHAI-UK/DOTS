@@ -20,25 +20,8 @@ or, from a clone of this repository:
 pip install -e .
 ```
 
-### Requirement: R with `mgcv`
-
-The final pruning step of DOTS (CAM pruning) runs in R. You need:
-
-1. R installed, with `Rscript` on your `PATH` ([CRAN](https://cran.r-project.org/)).
-2. The `mgcv` R package:
-
-   ```bash
-   Rscript -e 'install.packages("mgcv", repos = "https://cloud.r-project.org")'
-   ```
-
-If R or `mgcv` is missing, `DOTS.fit` raises `dots_causal.RNotFoundError` with instructions.
-
-Alternatively, conda can install Python, R and `mgcv` together. From the repository root:
-
-```bash
-conda env create -f environment.yml
-conda activate dots
-```
+DOTS is pure Python; no R installation is needed. (Versions up to 0.2.0 ran the final pruning
+step in R with `mgcv`; it is now a Python port that matches R's results, see below.)
 
 A GPU is used automatically when PyTorch detects CUDA; otherwise DOTS runs on CPU.
 
