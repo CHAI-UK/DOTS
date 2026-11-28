@@ -20,8 +20,10 @@ or, from a clone of this repository:
 pip install -e .
 ```
 
-DOTS is pure Python; no R installation is needed. (Versions up to 0.2.0 ran the final pruning
-step in R with `mgcv`; it is now a Python port that matches R's results, see below.)
+DOTS is pure Python; no R installation is needed. Versions up to 0.2.0 ran the final pruning
+step (CAM pruning with generalised additive models) in R with `mgcv`. It is now a Python port of
+the same computation, which made the same keep/drop decisions as R in all our comparisons
+(see `CHANGELOG.md`).
 
 A GPU is used automatically when PyTorch detects CUDA; otherwise DOTS runs on CPU.
 

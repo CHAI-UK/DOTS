@@ -198,6 +198,13 @@ class GAMFit:
         Qx, self.R = linalg.qr(self.X, mode="economic")
         self.qty = Qx.T @ y
         self.rss_out = max(float(y @ y - self.qty @ self.qty), 0.0)
+        self.XtX = self.R.T @ self.R
+        # square roots of each penalty, computed once: root_j' root_j = S_j
+        self.roots = []
+        for S in self.Ss:
+            w, V = linalg.eigh((S + S.T) / 2)
+            keep = w > w.max() * 1e-14
+            self.roots.append((V[:, keep] * np.sqrt(w[keep])).T)
 
         if self.Ss:
             self.rho = self._minimise_gcv(np.log(sp0))
@@ -218,8 +225,8 @@ class GAMFit:
         options = {"maxiter": 500, "ftol": 1e-13, "gtol": 1e-10}
 
         def search(start):
-            return optimize.minimize(self._gcv, np.clip(start, lo, hi), method="L-BFGS-B",
-                                     bounds=bounds, options=options)
+            return optimize.minimize(self._gcv_and_grad, np.clip(start, lo, hi), jac=True,
+                                     method="L-BFGS-B", bounds=bounds, options=options)
 
         best = min((search(rho0 + shift) for shift in (0.0, 5.0, -5.0, 12.0)), key=lambda r: r.fun)
         improved = True
@@ -235,10 +242,8 @@ class GAMFit:
         return best.x
 
     def _solve(self, sp):
-        Sl = sum((s * S for s, S in zip(sp, self.Ss)), np.zeros_like(self.R))
-        w, V = linalg.eigh((Sl + Sl.T) / 2)
-        root = (V * np.sqrt(np.clip(w, 0, None))).T  # root' root = S_lambda
-        aug = np.vstack([self.R, root])
+        # stable penalised least squares: QR of [R; sqrt(S_lambda)]
+        aug = np.vstack([self.R] + [math.sqrt(s) * r for s, r in zip(sp, self.roots)])
         Qa, Ra = linalg.qr(aug, mode="economic")
         rhs = Qa[:self.R.shape[0]].T @ self.qty
         try:
@@ -249,11 +254,31 @@ class GAMFit:
         return beta, Rinv
 
     def _gcv(self, rho):
-        beta, Rinv = self._solve(np.exp(rho))
+        return self._gcv_and_grad(rho)[0]
+
+    def _gcv_and_grad(self, rho):
+        """GCV score n * rss / (n - tr(A))^2 and its gradient w.r.t. log smoothing parameters."""
+        sp = np.exp(rho)
+        beta, Rinv = self._solve(sp)
         resid = self.qty - self.R @ beta
         rss = float(resid @ resid) + self.rss_out
         tr_a = float(np.sum((self.R @ Rinv) ** 2))
-        return self.n * rss / (self.n - tr_a) ** 2
+        n, denom = self.n, self.n - tr_a
+        gcv = n * rss / denom ** 2
+
+        # B = X'X + S_lambda;  d beta / d rho_j = -lambda_j B^-1 S_j beta
+        # d rss / d rho_j = 2 lambda_j beta' S_lambda B^-1 S_j beta
+        # d tr(A) / d rho_j = -lambda_j tr(B^-1 S_j B^-1 X'X)
+        B_inv = Rinv @ Rinv.T
+        S_beta = [S @ beta for S in self.Ss]
+        Sl_beta = sum((s * sb for s, sb in zip(sp, S_beta)), np.zeros_like(beta))
+        M = B_inv @ self.XtX @ B_inv
+        grad = np.empty(len(sp))
+        for j, (s, S) in enumerate(zip(sp, self.Ss)):
+            d_rss = 2 * s * float(Sl_beta @ (B_inv @ S_beta[j]))
+            d_tr = -s * float(np.sum(S * M))
+            grad[j] = n * (d_rss / denom ** 2 + 2 * rss * d_tr / denom ** 3)
+        return gcv, grad
 
     def _finish(self, sp):
         beta, Rinv = self._solve(sp)

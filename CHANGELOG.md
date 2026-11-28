@@ -13,9 +13,11 @@ All notable changes to `dots-causal`. The code used for the paper is the
   Wood (2013) p-values used by `summary.gam`. `scipy` is now a direct dependency.
 - On 96 synthetic datasets (264 tested terms, 150-4999 samples, 1-5 parents) the Python
   pruning made the same keep/drop decision as R for every term at cutoffs 0.001, 0.01 and
-  0.05; the median relative difference in p-values is below 1e-5. Remaining differences come from the
-  smoothing parameter optimum (Python's GCV optimum is at least as good as `mgcv`'s in most
-  such cases) and from `mgcv`'s numerics when a term is reduced to a straight line.
+  0.05, and the median relative difference in p-values is below 1e-5. The GCV optimum is
+  the same as `mgcv`'s in 79 of 96 models and lower in 8. In the remaining 9, at least one
+  term is reduced to a straight line; in the case checked, `mgcv`'s reported fit differs
+  from the exact fit at its own smoothing parameters (verified in 50-digit arithmetic).
+  On the demo data, Python and R prune the DOTS candidate graph identically.
 - A covariate with fewer unique values than basis functions (e.g. binary) is now fitted
   with a smaller, unpenalised basis; the R version stopped with an error.
 
