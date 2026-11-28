@@ -276,7 +276,7 @@ class GaussianDiffusion:
 
         B, C = x.shape[:2]
         assert t.shape == (B,)
-        from functorch import vmap, jacrev
+        from ._compat import vmap, jacrev
         model_output = model(x, self._scale_timesteps(t), **model_kwargs) # (x[0],model_output[0])
         jacobian = vmap(jacrev(model),randomness="same")(x.unsqueeze(1),self._scale_timesteps(t).unsqueeze(1))
         # x.unsqueeze(1)

@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dots-causal"
+dynamic = ["version"]
+description = "DOTS (Diffusion Ordered Temporal Structure): causal structure learning from time series."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+authors = [
+    { name = "Pedro Sanchez" },
+    { name = "Damian Machlanski" },
+    { name = "Steven McDonagh" },
+    { name = "Sotirios A. Tsaftaris" },
+]
+keywords = ["causal discovery", "time series", "diffusion models", "structure learning"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "torch>=2.0",
+    "numpy",
+    "pandas",
+    "scikit-learn",
+    "networkx",
+    "tqdm",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.urls]
+Homepage = "https://github.com/chai-uk/dots"
+Paper = "https://openreview.net/forum?id=hWuTzqggSd"
+Benchmark = "https://chai-uk.github.io/tscd-benchmark/"
+
+[tool.setuptools.dynamic]
+version = { attr = "dots_causal.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+dots_causal = ["r_scripts/*.R"]

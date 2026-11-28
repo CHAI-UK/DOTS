@@ -1,18 +1,18 @@
 import torch
 import numpy as np
 
-from functorch import vmap, jacrev, jacfwd
+from ._compat import vmap, jacrev, jacfwd
 from collections import Counter
 from copy import deepcopy
 from tqdm import tqdm
 from itertools import permutations
 from sklearn.mixture import GaussianMixture
 
-from src.gaussian_diffusion import GaussianDiffusion, UniformSampler, get_named_beta_schedule, \
+from .gaussian_diffusion import GaussianDiffusion, UniformSampler, get_named_beta_schedule, \
         LossType, ModelMeanType, ModelVarType
-from src.nn import DiffMLP
-from src.pruning import cam_pruning
-from src.utils import full_DAG, get_soft_transitive_closure_from_orderings, apply_temporal_constraint
+from .nn import DiffMLP
+from .pruning import cam_pruning
+from .utils import full_DAG, get_soft_transitive_closure_from_orderings, apply_temporal_constraint
 
 class DiffBase():
     def __init__(self, n_nodes, masking = True, residue= True, 

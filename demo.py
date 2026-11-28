@@ -3,8 +3,8 @@ warnings.filterwarnings("ignore")
 
 import pandas as pd
 
-from src.dots import DOTS
-from src.eval_utils import perform_eval, read_json
+from dots_causal import DOTS
+from dots_causal import perform_eval, read_json
 
 # load data
 data = pd.read_csv("./data/samples.csv")

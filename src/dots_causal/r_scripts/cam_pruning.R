@@ -1,8 +1,8 @@
 library(mgcv)
 
-source("src/pruning_R_files/train_gam.R", chdir=TRUE)
-source("src/pruning_R_files/selGam.R", chdir=TRUE)
-source("src/pruning_R_files/pruning.R", chdir=TRUE)
+source("{R_DIR}/train_gam.R", chdir=TRUE)
+source("{R_DIR}/selGam.R", chdir=TRUE)
+source("{R_DIR}/pruning.R", chdir=TRUE)
 
 
 dataset <- read.csv(file='{PATH_DATA}', header=FALSE, sep=",")
